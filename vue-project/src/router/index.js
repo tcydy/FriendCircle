@@ -51,7 +51,7 @@ const routes = [
         meta: { title: '编辑资料' }
       },
       {
-        path: 'post',
+        path: 'post/:postId',
         name: 'FrontPost',
         component: () => import('../views/front/Post.vue'),
         meta: { title: '动态详情页' }
@@ -69,7 +69,7 @@ const routes = [
         meta: { title: '附近动态流' }
       },
       {
-        path: 'profile',
+        path: 'profile/:userId',
         name: 'FrontProfile',
         component: () => import('../views/front/Profile.vue'),
         meta: { title: '个人主页' }

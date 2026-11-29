@@ -14,7 +14,15 @@ import {
   Fold,
   Expand
 } from "@element-plus/icons-vue";
+// 在原有的 import 区域增加 Search 图标
+import { Search } from "@element-plus/icons-vue";
 
+// 定义搜索关键词变量和跳转逻辑
+const searchKeyword = ref('');
+const handleSearch = () => {
+  if (!searchKeyword.value.trim()) return;
+  router.push({ path: '/front/search', query: { keyword: searchKeyword.value } });
+};
 const router = useRouter();
 const route = useRoute();
 
@@ -84,6 +92,17 @@ const defaultAvatar = "https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726
             </h1>
           </router-link>
         </div>
+      </div>
+      <!-- 在 header-left 和 header-right 之间增加这段 -->
+      <div class="header-center">
+        <el-input
+          v-model="searchKeyword"
+          placeholder="搜索动态标题..."
+          :prefix-icon="Search"
+          @keyup.enter="handleSearch"
+          clearable
+          class="top-search"
+        />
       </div>
       <div class="header-right">
         <el-dropdown>
@@ -490,5 +509,25 @@ const defaultAvatar = "https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726
 /* 下拉菜单去除 outline */
 :deep(.el-dropdown *) {
   outline: none !important;
+}
+
+/*搜索框样式*/
+.header-center {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  padding: 0 20px;
+}
+.top-search {
+  max-width: 400px;
+}
+:deep(.top-search .el-input__wrapper) {
+  border-radius: 9999px;
+  background-color: #f5f7fa;
+  box-shadow: none;
+}
+:deep(.top-search .el-input__wrapper.is-focus) {
+  background-color: #fff;
+  box-shadow: 0 0 0 1px #00d03c inset;
 }
 </style>
