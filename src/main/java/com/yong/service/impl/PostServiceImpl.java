@@ -143,6 +143,12 @@ public class PostServiceImpl implements PostService {
         Post post = postRepository.findById(id).orElse(null);
         if (post == null)
             return null;
+        if (post.getLikes().contains(userId)) {
+            post.setIsLike(true);
+        }
+        else {
+            post.setIsLike(false);
+        }
         // 公开可见
         if (post.getStatus() == 0) {
             return post;
