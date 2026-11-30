@@ -9,10 +9,8 @@ const loading = ref(false)
 const lastCreatedAt = ref(null)
 const noMore = ref(false)
 
-// 距离范围，默认 5000 米 (5km)
 const distance = ref(5000)
 
-// 1. 获取并更新用户位置（如果失败也静默放行）
 const updateLocation = () => {
   return new Promise((resolve) => {
     if (!navigator.geolocation) {
@@ -22,12 +20,10 @@ const updateLocation = () => {
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         try {
-                    // 先尝试把参数放到 Body 里（大部分情况下 @RequestBody 是接收 JSON 的）
           await request.put('/users/location', {
             longitude: pos.coords.longitude,
             latitude: pos.coords.latitude
           }, {
-            // 同时保留 params，防止后端既要 URL 参数又要 Body
             params: {
               longitude: pos.coords.longitude,
               latitude: pos.coords.latitude
@@ -48,7 +44,6 @@ const updateLocation = () => {
   })
 }
 
-// 2. 请求附近动态
 const fetchData = async () => {
   if (loading.value || noMore.value) return
   loading.value = true
@@ -57,7 +52,7 @@ const fetchData = async () => {
       params: { 
         size: 10, 
         lastCreatedAt: lastCreatedAt.value,
-        distance: distance.value // 🌟 传入距离参数
+        distance: distance.value
       }
     })
     
@@ -79,19 +74,13 @@ const fetchData = async () => {
   }
 }
 
-// 切换距离范围
 const handleDistanceChange = () => {
-  // 清空当前列表数据
   postList.value = []
-  // 重置分页游标
   lastCreatedAt.value = null
-  // 重置没有更多状态
   noMore.value = false
-  // 重新请求
   fetchData()
 }
 
-// 滚动到底部加载
 const handleScroll = (e) => {
   const { scrollTop, scrollHeight, clientHeight } = e.target
   if (scrollHeight - scrollTop - clientHeight < 50) fetchData()
@@ -105,14 +94,12 @@ onMounted(async () => {
 
 <template>
   <div class="square-page" @scroll="handleScroll">
-    <!-- 顶部标题和筛选说明 -->
     <div class="page-header">
       <div class="header-left">
         <h2 class="page-title">📍 附近动态</h2>
         <p class="page-sub">看看周围的小伙伴都在分享什么</p>
       </div>
       
-      <!-- 距离筛选器 -->
       <div class="header-right">
         <span class="filter-label">范围：</span>
         <el-radio-group v-model="distance" @change="handleDistanceChange">
@@ -125,18 +112,14 @@ onMounted(async () => {
     </div>
 
     <div class="list-wrapper">
-      <!-- 网格布局 -->
-      <div class="post-grid">
+      <!-- 🌟 改成了单列排布 -->
+      <div class="post-list">
         <PostCard v-for="post in postList" :key="post.id" :post="post" />
       </div>
 
-      <!-- 加载状态 -->
       <div class="loading-state" v-if="loading">加载中...</div>
-      
-      <!-- 没有更多 -->
       <div class="no-more" v-if="noMore && postList.length > 0">没有更多了</div>
       
-      <!-- 空状态兜底 -->
       <el-empty 
         v-if="!loading && postList.length === 0" 
         :description="`附近 ${distance / 1000}km 内暂无动态`" 
@@ -153,10 +136,9 @@ onMounted(async () => {
   box-sizing: border-box;
 }
 
-/* ================= 顶部说明与筛选 ================= */
 .page-header {
   width: 100%;
-  max-width: 1400px;
+  max-width: 800px; /* 统一改为 800px */
   margin: 0 auto;
   padding: 20px 24px;
   box-sizing: border-box;
@@ -191,7 +173,6 @@ onMounted(async () => {
   color: #6b7280;
 }
 
-/* 定制 el-radio-button 的样式，使其符合你的主题色 */
 :deep(.el-radio-button__inner) {
   border-color: #e5e7eb;
   color: #6b7280;
@@ -203,19 +184,19 @@ onMounted(async () => {
   box-shadow: -1px 0 0 0 #00d03c;
 }
 
-/* ================= 核心：网格布局 ================= */
 .list-wrapper {
   width: 100%;
   padding: 0 24px 40px;
   box-sizing: border-box;
 }
 
-.post-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+/* 🌟 改成单列 */
+.post-list {
+  display: flex;
+  flex-direction: column;
   gap: 16px;
   width: 100%;
-  max-width: 1400px;
+  max-width: 800px; 
   margin: 0 auto;
 }
 
@@ -225,6 +206,5 @@ onMounted(async () => {
   padding: 20px 0;
   font-size: 14px;
   width: 100%;
-  grid-column: 1 / -1;
 }
 </style>

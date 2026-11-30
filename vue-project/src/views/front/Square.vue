@@ -7,7 +7,7 @@ const postList = ref([])
 const loading = ref(false)
 const lastCreatedAt = ref(null) 
 const noMore = ref(false)       
-const isFetching = ref(false) // 🌟 新增：一个绝对锁，防止并发触发
+const isFetching = ref(false) // 绝对锁，防止并发触发
 
 const fetchData = async () => {
   // 拦截条件：正在请求、已经没有更多、或者被锁住了
@@ -32,24 +32,22 @@ const fetchData = async () => {
         noMore.value = true
       }
       
-      // 🌟 极强的去重逻辑：只把没见过的 id 留下来
+      // 极强的去重逻辑：只把没见过的 id 留下来
       const existingIds = postList.value.map(item => item.id)
       const validData = newData.filter(item => item && item.id && !existingIds.includes(item.id))
       
       // 只有真的有新数据才追加
       if (validData.length > 0) {
         postList.value.push(...validData)
-        // 🌟 正确的时间更新逻辑：保留 T，去掉毫秒
+        // 正确的时间更新逻辑：保留 T，去掉毫秒
         let lastTime = validData[validData.length - 1].createdAt
         
         if (lastTime) {
           // 如果后端需要精确到秒：把 .473 截掉
-          // 结果变成：2026-11-30T10:24:38
           lastTime = lastTime.substring(0, 19) 
         }
         
         lastCreatedAt.value = lastTime
-        console.log("🚀 发送给后端的游标时间：", lastCreatedAt.value)
       } else if (newData.length > 0) {
         // 如果返回了数据，但全被去重过滤了，说明后端游标逻辑有问题，必须停止请求
         noMore.value = true
@@ -60,7 +58,7 @@ const fetchData = async () => {
   } finally {
     // 解锁
     loading.value = false
-    // 🌟 关键：延迟 200ms 解锁，防止网络刚回来、滚动条还在底部的瞬间又触发请求
+    // 延迟 200ms 解锁，防止网络刚回来、滚动条还在底部的瞬间又触发请求
     setTimeout(() => {
       isFetching.value = false
     }, 200)
@@ -95,7 +93,7 @@ onUnmounted(() => {
 <template>
   <div class="square-page">
     <div class="list-wrapper">
-      <div class="post-grid">
+      <div class="post-list">
         <PostCard v-for="post in postList" :key="post.id" :post="post" />
       </div>
 
@@ -120,12 +118,13 @@ onUnmounted(() => {
   box-sizing: border-box;
 }
 
-.post-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 16px;
+/* 🌟 这里改成了单列排布 */
+.post-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px; /* 卡片之间的上下间距 */
   width: 100%;
-  max-width: 1400px;
+  max-width: 800px; /* 限制最大宽度，类似微博/朋友圈，太宽了单列不好看 */
   margin: 0 auto;
 }
 
@@ -135,6 +134,5 @@ onUnmounted(() => {
   padding: 20px 0;
   font-size: 14px;
   width: 100%;
-  grid-column: 1 / -1; /* 确保文字占满整行 */
 }
 </style>
