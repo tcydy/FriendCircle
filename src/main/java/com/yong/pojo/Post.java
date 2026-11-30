@@ -49,6 +49,9 @@ public class Post {
     private Integer status;// 动态状态：0=公布,1=私密,2=仅被关注可见
     private LocalDateTime createdAt;// 发布时间
 
+    @Transient 
+    private Boolean isLike;//是否点赞
+
     @Transient
     private Double distance;// 帖子发布与用户的距离
 
