@@ -221,8 +221,9 @@ const defaultAvatar = "https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726
 
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
-  frontground-color: var(--c-bg);
+  height: 100vh;          /* 把 min-height 改成 height */
+  overflow: hidden;       /*  新增这一行，禁止最外层滚动 */
+  background-color: var(--c-bg); /* 修正拼写 */
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   -webkit-font-smoothing: antialiased;
 }
@@ -326,11 +327,11 @@ const defaultAvatar = "https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726
 .admin-container {
   display: flex;
   flex: 1;
+  min-height: 0;               /* 新增这一行 */
+  overflow: hidden;            /*  新增这一行 */
   gap: 20px;
-  /* 增加卡片之间的间隙 */
   padding: 20px;
-  /* 增加外围留白 */
-  frontground-color: var(--c-bg);
+  background-color: var(--c-bg); /*  修正拼写 */
 }
 
 /* ==================== 侧边栏（变身白色大圆角卡片） ==================== */
