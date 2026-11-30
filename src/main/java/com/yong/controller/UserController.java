@@ -86,9 +86,9 @@ public class UserController {
 
     // 获取用户信息
     @GetMapping("/{id}")
-    public Result getInfo(@PathVariable String id) {
-        log.info("根据id查询用户信息：{}", id);
-        User user = userService.getInfo(id);
+    public Result getInfo(@PathVariable String id,@RequestHeader("Authorization") String token ) {
+        log.info("根据id查询用户信息：{}", id,token);
+        User user = userService.getInfo(id,token);
         return Result.success(user);
     }
 

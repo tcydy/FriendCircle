@@ -14,4 +14,6 @@ public interface FollowRepository extends MongoRepository<Follow, String>, Follo
 
     public void delete(Follow follow);
 
+    public void insertFollow(Follow follow);
+
 }

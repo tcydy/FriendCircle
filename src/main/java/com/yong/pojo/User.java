@@ -44,6 +44,9 @@ public class User {
     private String avatar;//头像 URL
     private String profile;//简介
 
+    @Transient
+    private Boolean isFollowing;//是否关注
+
     /**
      * 用户最新定位
      * 1. 使用 GeoJsonPoint 自动映射 { type: "Point", coordinates: [lng, lat] }

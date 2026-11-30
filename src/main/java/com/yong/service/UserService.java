@@ -17,7 +17,7 @@ public interface UserService {
     boolean updatePassword(User user, String token);
 
     // 修改用户信息
-    User getInfo(String id);
+    User getInfo(String id, String token);
 
     void updateProfileById(User user);
 

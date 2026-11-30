@@ -22,6 +22,7 @@ public class FollowRepositoryImpl implements FollowCustomRepository {
         Query query = Query.query(
                 Criteria.where("follower_id").is(followerId)
                         .and("followee_id").is(followeeId));
+                        
 
         // 执行查询：查找匹配的第一条记录
         return mongoTemplate.findOne(query, Follow.class);
@@ -35,5 +36,10 @@ public class FollowRepositoryImpl implements FollowCustomRepository {
     @Override
     public void delete(Follow follow) {
         mongoTemplate.remove(follow);
+    }
+
+    @Override
+    public void insertFollow(Follow follow) {
+        mongoTemplate.insert(follow);
     }
 }

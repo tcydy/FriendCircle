@@ -10,6 +10,8 @@ public interface FollowCustomRepository {
 
     public void delete(Follow follow);
 
+    public void insertFollow(Follow follow);
+
 
 
 }

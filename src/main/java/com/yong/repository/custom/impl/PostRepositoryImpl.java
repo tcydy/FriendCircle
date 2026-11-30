@@ -59,8 +59,7 @@ public class PostRepositoryImpl implements PostCustomRepository {
                         matchCriteria.and("created_at").lt(lastCreatedAt);
                 }
 
-                // 2. 权限表达式：使用数据库实际字段名 author_id / follow_record
-                // 关键：status=2 时，已关注作者 或 作者本人 都可见
+                // 2. 权限表达式
                 String canViewJson = String.format("""
                                 {$or: [
                                     {$eq: ["$status", 0]},
@@ -105,11 +104,11 @@ public class PostRepositoryImpl implements PostCustomRepository {
                                 // 4. 过滤没有权限的帖子
                                 Aggregation.match(Criteria.where("can_view").is(true)),
 
-                                // 5. 投影
+                                // 5. 投影（🔑 注意：必须把 likes 加上，否则 Java 层拿不到数组无法判断）
                                 Aggregation.project()
                                                 .andInclude("_id", "author_id", "author_info", "title", "content",
                                                                 "images", "location", "likes_num", "status",
-                                                                "created_at"),
+                                                                "created_at", "likes"),
 
                                 // 6. 按发布时间倒序
                                 Aggregation.sort(Sort.Direction.DESC, "created_at"),
@@ -117,8 +116,25 @@ public class PostRepositoryImpl implements PostCustomRepository {
                                 // 7. 限制条数
                                 Aggregation.limit(size));
 
+                // 8. 执行查询，获取映射后的 Post 列表
                 AggregationResults<Post> result = mongoTemplate.aggregate(agg, "post", Post.class);
-                return result.getMappedResults();
+                List<Post> posts = result.getMappedResults();
+
+                // 9. 🔑 使用 for 循环，在 Java 层判断是否点过赞
+                if (posts != null && !posts.isEmpty()) {
+                        for (Post post : posts) {
+                                // 判断 likes 集合是否不为空，且包含当前用户的 ID
+                                boolean isLiked = post.getLikes() != null && post.getLikes().contains(currentUserId);
+
+                                // 设置点赞状态
+                                post.setIsLike(isLiked);
+
+                                // 💡 极其重要：赋值完毕后，把 likes 数组置空，防止庞大的点赞 ID 列表返回给前端，节省带宽
+                                post.setLikes(null);
+                        }
+                }
+
+                return posts;
         }
 
         @Override
@@ -134,7 +150,6 @@ public class PostRepositoryImpl implements PostCustomRepository {
                 }
 
                 // 2. 用 MongoDB 表达式 JSON 构建 is_follow_or_self
-                // 注意：必须用 String.format 注入 currentUserId，MongoExpression.create 不支持 ?0
                 String isFollowOrSelfJson = String.format("""
                                 {$or: [
                                     {$eq: ["$author_id", "%s"]},
@@ -166,7 +181,6 @@ public class PostRepositoryImpl implements PostCustomRepository {
                                                 .as("follow_record"),
 
                                 // 阶段4：计算 is_follow_or_self = 自己 OR 我关注了作者
-                                // 关键修复：走 MongoExpression，不走 SpEL
                                 Aggregation.addFields()
                                                 .addField("is_follow_or_self")
                                                 .withValueOf(AggregationExpression
@@ -176,17 +190,30 @@ public class PostRepositoryImpl implements PostCustomRepository {
                                 // 阶段5：只保留自己或关注人的帖子
                                 Aggregation.match(Criteria.where("is_follow_or_self").is(true)),
 
-                                // 阶段6：投影，白名单只保留业务字段
+                                // 阶段6：投影，白名单只保留业务字段（🔑 加了 "likes"，修改了 "_id"）
                                 Aggregation.project()
-                                                .andInclude("id", "author_id", "author_info", "title", "content",
+                                                .andInclude("_id", "author_id", "author_info", "title", "content",
                                                                 "images", "location", "likes_num", "status",
-                                                                "created_at"),
+                                                                "created_at", "likes"),
 
                                 // 阶段7：游标分页截断（必须在过滤之后）
                                 Aggregation.limit(limit));
 
+                // 8. 执行查询，获取映射后的 Post 列表
                 AggregationResults<Post> result = mongoTemplate.aggregate(agg, "post", Post.class);
-                return result.getMappedResults();
+                List<Post> posts = result.getMappedResults();
+
+                // 9. 🔑 遍历判断是否点过赞，并清理点赞 ID 数组
+                if (posts != null && !posts.isEmpty()) {
+                        for (Post post : posts) {
+                                boolean isLiked = post.getLikes() != null && post.getLikes().contains(currentUserId);
+                                post.setIsLike(isLiked);
+                                // 置空，减小返回给前端的 JSON 体积
+                                post.setLikes(null);
+                        }
+                }
+
+                return posts;
         }
 
         @Override
@@ -256,11 +283,12 @@ public class PostRepositoryImpl implements PostCustomRepository {
                                 // 阶段4：过滤掉无权限的帖子
                                 Aggregation.match(Criteria.where("can_view").is(true)),
 
-                                // 阶段5：投影
+                                // 阶段5：投影（🔑 注意：增加了 "likes"，并将 "id" 改为 "_id"）
                                 Aggregation.project()
-                                                .andInclude("id", "author_id", "author_info", "title", "content",
-                                                                "images", "location",
-                                                                "likes_num", "status", "created_at", "distance"),
+                                                .andInclude("_id", "author_id", "author_info", "title", "content",
+                                                                "images", "location", "likes_num", "status",
+                                                                "created_at",
+                                                                "distance", "likes"),
 
                                 // 阶段6：按发布时间倒序（覆盖 $geoNear 默认的距离排序）
                                 Aggregation.sort(Sort.Direction.DESC, "created_at"),
@@ -268,8 +296,25 @@ public class PostRepositoryImpl implements PostCustomRepository {
                                 // 阶段7：限制返回条数
                                 Aggregation.limit(size));
 
+                // 8. 执行查询
                 AggregationResults<Post> result = mongoTemplate.aggregate(agg, "post", Post.class);
-                return result.getMappedResults();
+                List<Post> posts = result.getMappedResults();
+
+                // 9. 🔑 遍历判断是否点过赞，并清理点赞 ID 数组
+                if (posts != null && !posts.isEmpty()) {
+                        for (Post post : posts) {
+                                // 判断 likes 集合是否不为空，且包含当前用户的 ID
+                                boolean isLiked = post.getLikes() != null && post.getLikes().contains(currentUserId);
+
+                                // 设置点赞状态
+                                post.setIsLike(isLiked);
+
+                                // 置空，防止庞大的点赞 ID 列表返回给前端，节省带宽
+                                post.setLikes(null);
+                        }
+                }
+
+                return posts;
         }
 
         @Override
@@ -438,8 +483,25 @@ public class PostRepositoryImpl implements PostCustomRepository {
 
                                 Aggregation.limit(limit));
 
+                // 4. 执行查询
                 AggregationResults<Post> result = mongoTemplate.aggregate(agg, "post", Post.class);
-                return result.getMappedResults();
+                List<Post> posts = result.getMappedResults();
+
+                // 5. 🔑 遍历判断是否点过赞，并清理点赞 ID 数组
+                if (posts != null && !posts.isEmpty()) {
+                        for (Post post : posts) {
+                                // 判断当前访问者 myId 是否在点赞列表里
+                                boolean isLiked = post.getLikes() != null && post.getLikes().contains(myId);
+
+                                // 设置点赞状态
+                                post.setIsLike(isLiked);
+
+                                // 置空，防止庞大的点赞 ID 列表返回给前端，节省带宽
+                                post.setLikes(null);
+                        }
+                }
+
+                return posts;
         }
 
         @Override

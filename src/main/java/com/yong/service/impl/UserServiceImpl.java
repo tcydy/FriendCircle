@@ -74,7 +74,7 @@ public class UserServiceImpl implements UserService {
 
     // 修改用户密码 成功：true，失败：false
     @Override
-    public boolean updatePassword(User user,String token) {
+    public boolean updatePassword(User user, String token) {
         // 只修改Token里的用户
         Map<String, Object> claims = JwtUtils.parseToken(token);
         List<User> list = userRepository.findByUsername((String) claims.get("username"));
@@ -103,18 +103,30 @@ public class UserServiceImpl implements UserService {
 
     // 根据id查询用户信息
     @Override
-    public User getInfo(String id) {
+    public User getInfo(String id, String token) {
+        Map<String, Object> claims = JwtUtils.parseToken(token);
+        User usermy = userRepository.findById((String) claims.get("id")).orElse(null);
         User user = userRepository.findById(id).orElse(null);
         if (user != null) {
             user.setPassword(null);
+            if (usermy != null && usermy != user) {
+                log.info("我：{},对方：{}", usermy.getId(), user.getId());
+                Follow follow = followRepository.findByFollowerIdAndFolloweeId(usermy.getId(), user.getId());
+                if (follow != null) {
+                    user.setIsFollowing(true);// 关注了
+                } else {
+                    user.setIsFollowing(false);// 没关注
+                }
+            }
         }
+
         return user;
     }
 
     // 修改用户信息
     @Override
     public void updateProfileById(User user) {
-        log.info("service层：{}",user);
+        log.info("service层：{}", user);
         userRepository.updateProfileById(user);
     }
 
@@ -126,7 +138,7 @@ public class UserServiceImpl implements UserService {
         userRepository.updateLocationById(userId, longitude, latitude);
     }
 
-    //查找用户名是否重复
+    // 查找用户名是否重复
     @Override
     public boolean isUsernameExist(String username) {
         return userRepository.isUsernameExist(username);
@@ -148,6 +160,7 @@ public class UserServiceImpl implements UserService {
 
         if (action == 0) { // ================== 关注逻辑 ==================
             if (existingFollow != null) {
+                log.info("已关注");
                 return true; // 已经关注过了，直接返回 true（保证接口幂等性）
             }
 
@@ -158,9 +171,12 @@ public class UserServiceImpl implements UserService {
                     .createdAt(LocalDateTime.now())
                     .build();
 
+            log.info("newFollow:{}", newFollow);
+
             try {
-                followRepository.save(newFollow);
+                followRepository.insertFollow(newFollow);
             } catch (DuplicateKeyException e) {
+                log.error("触发 DuplicateKeyException 唯一索引冲突", e);
                 // 防并发兜底：两个请求同时查不到，同时插入，数据库唯一索引会拦截第二个
                 return true;
             }
@@ -194,11 +210,11 @@ public class UserServiceImpl implements UserService {
     @Override
     public List<User> relations(String keyword, Integer type, Integer size, LocalDateTime lastCreatedAt, String token) {
         Integer safeSize = (size == null || size <= 0) ? 10 : Math.min(size, 50); // 最大拉取 50 条
-        
-        log.info("keyword:{}",keyword);
+
+        log.info("keyword:{}", keyword);
         // 对用户输入的关键词进行转义，防止正则注入 (比如用户输入 `.*` 会导致全表扫描)
-        String safeKeyword =null;
-        if (!Objects.equals(keyword,"") && !Objects.equals(keyword,null) ) {
+        String safeKeyword = null;
+        if (!Objects.equals(keyword, "") && !Objects.equals(keyword, null)) {
             safeKeyword = Pattern.quote(keyword);
         }
 
@@ -206,11 +222,9 @@ public class UserServiceImpl implements UserService {
         String userId = (String) claims.get("id");
 
         log.info("safeKeyword:{},safeSize:{},lastCreatedAt:{},userId:{},type:{}", safeKeyword, safeSize, lastCreatedAt,
-                userId,type);
+                userId, type);
 
-        return userRepository.relations(safeKeyword,safeSize, lastCreatedAt, userId,type );
+        return userRepository.relations(safeKeyword, safeSize, lastCreatedAt, userId, type);
     }
-
-
 
 }
