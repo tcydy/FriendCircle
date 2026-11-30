@@ -329,8 +329,6 @@ public class PostRepositoryImpl implements PostCustomRepository {
                 }
 
                 // 2. 用 MongoDB 表达式 JSON 构建 can_view
-                // 关键修复：不能用 withValueOfExpression + ?0（走 SpEL），必须走 MongoExpression +
-                // String.format
                 String canViewJson = String.format("""
                                 {$or: [
                                     {$eq: ["$status", 0]},
@@ -373,11 +371,11 @@ public class PostRepositoryImpl implements PostCustomRepository {
                                 // 4. 过滤没有权限的帖子
                                 Aggregation.match(Criteria.where("can_view").is(true)),
 
-                                // 5. 投影
+                                // 5. 投影（🔑 修改点：增加 "likes"，"id" 改为 "_id"）
                                 Aggregation.project()
-                                                .andInclude("id", "author_id", "author_info", "title", "content",
-                                                                "images", "location",
-                                                                "likes_num", "status", "created_at"),
+                                                .andInclude("_id", "author_id", "author_info", "title", "content",
+                                                                "images", "location", "likes_num", "status",
+                                                                "created_at", "likes"),
 
                                 // 6. 按发布时间倒序
                                 Aggregation.sort(Sort.Direction.DESC, "created_at"),
@@ -385,8 +383,25 @@ public class PostRepositoryImpl implements PostCustomRepository {
                                 // 7. 限制条数
                                 Aggregation.limit(size));
 
+                // 8. 执行查询
                 AggregationResults<Post> result = mongoTemplate.aggregate(agg, "post", Post.class);
-                return result.getMappedResults();
+                List<Post> posts = result.getMappedResults();
+
+                // 9. 🔑 遍历判断是否点过赞，并清理点赞 ID 数组
+                if (posts != null && !posts.isEmpty()) {
+                        for (Post post : posts) {
+                                // 判断点赞列表是否包含当前搜索用户
+                                boolean isLiked = post.getLikes() != null && post.getLikes().contains(userId);
+
+                                // 设置点赞状态
+                                post.setIsLike(isLiked);
+
+                                // 置空，防止庞大的点赞 ID 列表返回给前端，节省带宽
+                                post.setLikes(null);
+                        }
+                }
+
+                return posts;
         }
 
         @Override
