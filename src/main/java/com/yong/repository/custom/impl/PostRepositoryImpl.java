@@ -1,7 +1,8 @@
 package com.yong.repository.custom.impl;
 
 import java.time.LocalDateTime;
-
+import java.time.ZoneId;
+import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 
@@ -26,6 +27,9 @@ import com.yong.pojo.Post;
 import com.yong.pojo.Post.PostComment;
 import com.yong.repository.custom.PostCustomRepository;
 
+import lombok.extern.slf4j.Slf4j;
+
+@Slf4j 
 @Repository
 public class PostRepositoryImpl implements PostCustomRepository {
 
@@ -53,12 +57,16 @@ public class PostRepositoryImpl implements PostCustomRepository {
 
         @Override
         public List<Post> findSquarePostByCursor(Integer size, LocalDateTime lastCreatedAt, String currentUserId) {
-                // 1. 初始匹配：排除私密，时间游标使用数据库实际字段名 created_at
+                // 1. 初始匹配：排除私密
                 Criteria matchCriteria = Criteria.where("status").ne(1);
+
+                // 将 LocalDateTime 转为东八区的 Date 对象
                 if (lastCreatedAt != null) {
-                        matchCriteria.and("created_at").lt(lastCreatedAt);
+                        Date dateCursor = Date.from(lastCreatedAt.atZone(ZoneId.of("Asia/Shanghai")).toInstant());
+                        matchCriteria=matchCriteria.and("created_at").lt(dateCursor);
                 }
 
+               
                 // 2. 权限表达式
                 String canViewJson = String.format("""
                                 {$or: [
@@ -104,7 +112,7 @@ public class PostRepositoryImpl implements PostCustomRepository {
                                 // 4. 过滤没有权限的帖子
                                 Aggregation.match(Criteria.where("can_view").is(true)),
 
-                                // 5. 投影（🔑 注意：必须把 likes 加上，否则 Java 层拿不到数组无法判断）
+                                // 5. 投影
                                 Aggregation.project()
                                                 .andInclude("_id", "author_id", "author_info", "title", "content",
                                                                 "images", "location", "likes_num", "status",
@@ -114,22 +122,17 @@ public class PostRepositoryImpl implements PostCustomRepository {
                                 Aggregation.sort(Sort.Direction.DESC, "created_at"),
 
                                 // 7. 限制条数
-                                Aggregation.limit(size));
+                                Aggregation.limit(size != null && size > 0 ? Math.min(size, 50) : 10));
 
-                // 8. 执行查询，获取映射后的 Post 列表
+                // 8. 执行查询
                 AggregationResults<Post> result = mongoTemplate.aggregate(agg, "post", Post.class);
                 List<Post> posts = result.getMappedResults();
 
-                // 9. 🔑 使用 for 循环，在 Java 层判断是否点过赞
+                // 9. 处理点赞状态
                 if (posts != null && !posts.isEmpty()) {
                         for (Post post : posts) {
-                                // 判断 likes 集合是否不为空，且包含当前用户的 ID
                                 boolean isLiked = post.getLikes() != null && post.getLikes().contains(currentUserId);
-
-                                // 设置点赞状态
                                 post.setIsLike(isLiked);
-
-                                // 💡 极其重要：赋值完毕后，把 likes 数组置空，防止庞大的点赞 ID 列表返回给前端，节省带宽
                                 post.setLikes(null);
                         }
                 }
@@ -145,8 +148,10 @@ public class PostRepositoryImpl implements PostCustomRepository {
 
                 // 1. 初始匹配：排除私密 status=1，并按游标截断（字段名统一 created_at）
                 Criteria matchCriteria = Criteria.where("status").ne(1);
+                // 将 LocalDateTime 转为东八区的 Date 对象
                 if (lastCreatedAt != null) {
-                        matchCriteria.and("created_at").lt(lastCreatedAt);
+                        Date dateCursor = Date.from(lastCreatedAt.atZone(ZoneId.of("Asia/Shanghai")).toInstant());
+                        matchCriteria=matchCriteria.and("created_at").lt(dateCursor);
                 }
 
                 // 2. 用 MongoDB 表达式 JSON 构建 is_follow_or_self
@@ -222,8 +227,10 @@ public class PostRepositoryImpl implements PostCustomRepository {
 
                 // 1. 基础过滤条件（排除私密 status=1，以及时间游标）
                 Criteria matchCriteria = Criteria.where("status").ne(1);
+                // 将 LocalDateTime 转为东八区的 Date 对象
                 if (lastCreatedAt != null) {
-                        matchCriteria.and("created_at").lt(lastCreatedAt);
+                        Date dateCursor = Date.from(lastCreatedAt.atZone(ZoneId.of("Asia/Shanghai")).toInstant());
+                        matchCriteria=matchCriteria.and("created_at").lt(dateCursor);
                 }
 
                 Query query = new Query(matchCriteria);
@@ -323,9 +330,10 @@ public class PostRepositoryImpl implements PostCustomRepository {
                 Criteria matchCriteria = Criteria.where("title").regex(keyword, "i")
                                 .and("status").ne(1);
 
-                // 时间游标
+                // 将 LocalDateTime 转为东八区的 Date 对象
                 if (lastCreatedAt != null) {
-                        matchCriteria.and("created_at").lt(lastCreatedAt);
+                        Date dateCursor = Date.from(lastCreatedAt.atZone(ZoneId.of("Asia/Shanghai")).toInstant());
+                        matchCriteria=matchCriteria.and("created_at").lt(dateCursor);
                 }
 
                 // 2. 用 MongoDB 表达式 JSON 构建 can_view
@@ -465,8 +473,10 @@ public class PostRepositoryImpl implements PostCustomRepository {
 
                 // 1. 公共过滤：作者 + 时间游标
                 Criteria matchCriteria = Criteria.where("author_id").is(userId);
+                // 将 LocalDateTime 转为东八区的 Date 对象
                 if (lastCreatedAt != null) {
-                        matchCriteria.and("created_at").lt(lastCreatedAt);
+                        Date dateCursor = Date.from(lastCreatedAt.atZone(ZoneId.of("Asia/Shanghai")).toInstant());
+                        matchCriteria=matchCriteria.and("created_at").lt(dateCursor);
                 }
 
                 // 2. 可见性：自己看自己 → 不过滤；看别人 → 公开 + (粉丝可见)

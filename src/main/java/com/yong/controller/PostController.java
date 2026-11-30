@@ -21,6 +21,7 @@ import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -69,6 +70,7 @@ public class PostController {
             @RequestParam(defaultValue = "10") Integer size,
             @RequestParam(required = false) LocalDateTime lastCreatedAt,
             @RequestHeader("Authorization") String token) {
+        log.info("size:{},lastCreatedAt:{}", size,lastCreatedAt);
         List<Post> rows = postService.squarePostList(size, lastCreatedAt, token);
         return Result.success(rows);
     }
