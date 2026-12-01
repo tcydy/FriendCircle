@@ -1,6 +1,6 @@
 <script setup>
 import { useRoute, useRouter } from "vue-router";
-import { computed, ref, watch } from "vue";
+import {  ref, watch } from "vue";
 import { ElMessage } from "element-plus";
 import { projectName } from "../config/config.default.js";
 import {
@@ -11,8 +11,6 @@ import {
   OfficeBuilding,
   User,
   Plus,
-  Fold,
-  Expand,
   Search
 } from "@element-plus/icons-vue";
 
@@ -37,15 +35,7 @@ function getUser() {
 }
 const user = ref(getUser());
 
-// 侧边栏折叠
-const isCollapse = ref(localStorage.getItem("isCollapse") === "1");
-const sideWidth = computed(() => (isCollapse.value ? 64 : 200));
-const logoTextShow = computed(() => !isCollapse.value);
 
-const toggleCollapse = (val) => {
-  isCollapse.value = val;
-  localStorage.setItem("isCollapse", val ? "1" : "0");
-};
 
 // 退出
 const logout = () => {
@@ -71,7 +61,7 @@ const menus = [
   { path: "/front/square",    title: "首页", icon: House },
   { path: "/front/following", title: "关注", icon: UserFilled },
   { path: "/front/nearby",    title: "附近", icon: OfficeBuilding },
-  { path: "/front/profile",   title: "我的", icon: User },
+  { path: `/front/profile/${user.value.id}`,   title: "我的", icon: User },
   { path: "/front/publish",   title: "发布", icon: Plus },
 ];
 
