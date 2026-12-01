@@ -63,10 +63,10 @@ const locationText=computed(()=>{
     return ''
 })
 
-//后端返回 "2026-11-27T23:38:35.696"（不带时区，按本地时间解析）
+//后端返回 "2026-11-27 23:38:35"（不带时区，按本地时间解析）
 const formatTime=(val)=>{
     if(!val)return ''
-    const d=new Date(String(val).replace('','T'))
+    const d=new Date(String(val).replace(' ','T'))
     if(Number.isNaN(d.getTime()))return String(val)
 
     const diff = Date.now() - d.getTime()
@@ -80,7 +80,7 @@ const formatTime=(val)=>{
     if(diff<DAY*7)return `${Math.floor(diff/DAY)}天前`
 
     const p=(n)=>String(n).padStart(2,'0')
-    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+    return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
 }
 
 //富文本入库的是HTML，v-html渲染前先做一次安全清洗
