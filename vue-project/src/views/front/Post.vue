@@ -77,7 +77,8 @@ const formatTime=(val)=>{
     if(diff<MIN)return '刚刚'
     if(diff<HOUR)return `${Math.floor(diff/MIN)}分钟前`
     if(diff<DAY)return `${Math.floor(diff/HOUR)}小时前`
-    if(diff<DAY*7)return `${Math.floor(diff/DAY)}天前`
+    if(diff<DAY*5)return `${Math.floor(diff/DAY)}天前`
+    
 
     const p=(n)=>String(n).padStart(2,'0')
     return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
