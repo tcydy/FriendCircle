@@ -1,6 +1,7 @@
 <script setup>
+
 import { useRouter } from 'vue-router'
-import { ref, watch } from 'vue'
+import { ref, watch, computed } from 'vue'
 import request from '@/utils/request'
 import { ElMessage } from 'element-plus'
 
@@ -17,13 +18,20 @@ const router = useRouter()
 const isLiked = ref(false)
 const localLikesNum = ref(0)
 const likeLoading = ref(false)
-const imageError = ref(false) // 记录图片是否加载失败
+
+// 记录加载失败的图片索引
+const failedImages = ref([])
+
+// 当前可显示的图片（过滤掉加载失败的）
+const visibleImages = computed(() =>
+  (props.post?.images || []).filter((_, index) => !failedImages.value.includes(index))
+)
 
 // 监听传入的 post 数据
 watch(() => props.post, (newPost) => {
   if (newPost) {
     localLikesNum.value = newPost.likesNum || 0
-    imageError.value = false // 切换数据时重置图片状态
+    failedImages.value = [] // 切换数据时重置失败图片记录
 
     if (typeof newPost.isLike === 'boolean') {
       isLiked.value = newPost.isLike
@@ -38,6 +46,13 @@ watch(() => props.post, (newPost) => {
     }
   }
 }, { immediate: true, deep: true })
+
+// 图片加载失败
+const handleImageError = (index) => {
+  if (!failedImages.value.includes(index)) {
+    failedImages.value.push(index)
+  }
+}
 
 // 1. 跳转到帖子详情页
 const goToDetail = () => {
@@ -86,20 +101,22 @@ const handleLike = async (e) => {
       </div>
     </div>
 
-    <!-- 1. 文字区：在最上方铺满 -->
+    <!-- 1. 文字区 -->
     <div class="card-body">
       <h3 class="card-title">{{ post?.title || '无标题动态' }}</h3>
-      <p class="card-desc">{{ post?.content?.replace(/<[^>]+>/g, '').substring(0, 100) }}...</p>
+      <p class="card-desc">{{ post?.content?.replace(/<[^>]+>/g, '') }}</p>
     </div>
 
-    <!-- 2. 图片区：在文字下方，左侧显示，尺寸缩小 -->
-    <div class="card-cover" v-if="post?.images?.length && !imageError">
+    <!-- 2. 图片区：有图片才显示；靠左排列，一行多图，高度固定，比例不变 -->
+    <div class="card-cover" v-if="visibleImages.length">
       <el-image
-        :src="post.images[0]"
+        v-for="(img, index) in visibleImages"
+        :key="index"
+        :src="img"
         fit="cover"
         class="cover-img"
         @click.stop="goToDetail"
-        @error="imageError = true" 
+        @error="handleImageError(index)"
       />
     </div>
 
@@ -109,11 +126,8 @@ const handleLike = async (e) => {
         <svg viewBox="0 0 1024 1024" width="16" height="16" style="transition: all 0.2s;">
           <path
             d="M512 901.2L448.4 845c-105.2-94.4-192.8-173-243.2-265.2C153.6 489.4 160 397.4 213.2 341.8c45.6-47.6 122.6-56 177.2-17.4l121.6 85 121.6-85c54.6-38.6 131.6-30.2 177.2 17.4 53.2 55.6 59.6 147.6 8 238-50.4 92.2-138 170.8-243.2 265.2L512 901.2z"
-            :fill="isLiked ? '#e5484d' : 'none'"
-            :stroke="isLiked ? '#e5484d' : '#98a2ab'"
-            stroke-width="60"
-            stroke-linejoin="round"
-          />
+            :fill="isLiked ? '#e5484d' : 'none'" :stroke="isLiked ? '#e5484d' : '#98a2ab'" stroke-width="60"
+            stroke-linejoin="round" />
         </svg>
         <span :class="{ 'is-liked-text': isLiked }">{{ localLikesNum }}</span>
       </div>
@@ -152,6 +166,9 @@ const handleLike = async (e) => {
   transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
   font-family: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
+
+  height: 100%;
+
 }
 
 .post-card:hover {
@@ -223,24 +240,29 @@ const handleLike = async (e) => {
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  word-break: break-word;
 }
 
-/* ================= 2. 图片区样式（下方小图） ================= */
+/* ================= 2. 图片区样式（有图才渲染，靠左，一行多图，高度固定） ================= */
 .card-cover {
-  /* 🌟 核心：不撑满宽度，限制最大宽高，靠左显示 */
-  width: 160px; /* 图片最大宽度 */
-  height: 120px; /* 图片固定高度，形成好看的 4:3 比例 */
-  margin: 0 22px 16px; /* 左边距和文字对齐，下边距留白 */
-  border-radius: 16px; /* 与整体大圆角风格呼应 */
-  overflow: hidden;
-  background-color: #f5f7f9;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 8px;
+  margin: 0 22px 16px;
+  padding: 0;
+  overflow: hidden;   /* 超出卡片宽度的图片被裁掉，保证最多一行 */
   flex-shrink: 0;
 }
 
 .cover-img {
-  width: 100%;
-  height: 100%;
+  height: 320px;      /* 固定高度 */
+  width: auto;        /* 宽度按原图比例自动撑开 */
   display: block;
+  border-radius: 16px;
+  background-color: #f5f7f9;
+  flex-shrink: 0;
+  object-fit: cover;  /* 容器比例=图片比例，cover 不会裁剪 */
 }
 
 /* ================= 3. 底部信息样式（仅点赞，靠右） ================= */
@@ -249,8 +271,7 @@ const handleLike = async (e) => {
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  
-  margin-top: auto; /* 如果卡片高度被拉伸，让底部始终在最下面 */
+  margin-top: auto;
 }
 
 /* ================= 点赞区样式（药丸交互） ================= */
