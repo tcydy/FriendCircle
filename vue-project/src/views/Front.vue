@@ -340,7 +340,7 @@ const defaultAvatar = "https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726
   /* 修正高度 */
   frontground-color: var(--c-surface);
   border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card);
+
   transition: width 0.3s;
   overflow: hidden;
   padding: 12px;
@@ -353,7 +353,7 @@ const defaultAvatar = "https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726
   overflow: auto;
   frontground-color: var(--c-surface);
   border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card);
+  
   padding: 24px;
 }
 

@@ -47,11 +47,11 @@ onMounted(() => fetchData())
   <div class="square-page" @scroll="handleScroll">
     <div class="page-header">
       <h2 class="page-title">关注动态</h2>
-      <p class="page-sub">这里是你关注的好友最新分享</p>
+      <p class="page-sub">这里是你关注的人最新分享</p>
     </div>
 
     <div class="list-wrapper">
-      <!-- 🌟 改成了单列排布 -->
+
       <div class="post-list">
         <PostCard v-for="post in postList" :key="post.id" :post="post" />
       </div>
