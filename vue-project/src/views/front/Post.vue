@@ -6,277 +6,296 @@ import { ArrowLeft, Delete, ChatDotRound, Location } from '@element-plus/icons-v
 import request from '@/utils/request'
 
 
-const route=useRoute();
-const router=useRouter();
+const route = useRoute();
+const router = useRouter();
 
-const postId=ref(route.params.postId||'');
+const postId = ref(route.params.postId || '');
 
-const currentUser=(()=>{
-    try{
-        return JSON.parse(localStorage.getItem('user')||'{}')||{}
-    }catch(e){
-        return {}
-    }
+const currentUser = (() => {
+  try {
+    return JSON.parse(localStorage.getItem('user') || '{}') || {}
+  } catch (e) {
+    return {}
+  }
 
 })()
 
 //--------状态----------
-const post=ref(null)
-const loading=ref(false)
-const failed=ref(false)
-const errorMsg=ref('')
+const post = ref(null)
+const loading = ref(false)
+const failed = ref(false)
+const errorMsg = ref('')
 
-const isLiked=ref(false)
-const likesNum=ref(0)
-const likeLoading=ref(false)
+const isLiked = ref(false)
+const likesNum = ref(0)
+const likeLoading = ref(false)
 
-const commentText=ref('')
-const commentLoading=ref(false)
+const commentText = ref('')
+const commentLoading = ref(false)
 
 //--------计算属性-------
-const isAuthor=computed(() => !!post.value && post.value.authorId === currentUser.id)
-const comments=computed(() => post.value?.comments || [])
-const images=computed(() => post.value?.images || [])
+const isAuthor = computed(() => !!post.value && post.value.authorId === currentUser.id)
+const comments = computed(() => post.value?.comments || [])
+const images = computed(() => post.value?.images || [])
+
+const haveImages = computed(() => {
+  if (!images||images.length===0)
+    return false;
+  if (images[0] === null || images[0] === '' || images[0] === ' ')
+    return false;
+  return true;
+}
+)
 
 //1张大图、2张2列、3张以上3列
-const imageCols=computed(()=>Math.min(images.value.length||1,3))
+const imageCols = computed(() => Math.min(images.value.length || 1, 3))
 
 //可见范围：0=公开、1=私密（仅自己可见）、2=仅被关注可见
-const statusText=computed(()=>{
-    const map={
-        0:'公开',
-        1:'仅自己可见',
-        2:'仅被关注可见'
-    }
-    return map[post.value?.status]??'公开'
+const statusText = computed(() => {
+  const map = {
+    0: '公开',
+    1: '仅自己可见',
+    2: '仅被关注可见'
+  }
+  return map[post.value?.status] ?? '公开'
 })
 
-const locationText=computed(()=>{
-    const loc=post.value?.location
-    if(!loc)return ''
-    if(loc.name)return loc.name
-    const c=loc.geo?.coordinates
-    if(Array.isArray(c)&&c.length===2){
-        return `${Number(c[1]).toFixed(4)}, ${Number(c[0]).toFixed(4)}`
-    
-    }
-    return ''
+const locationText = computed(() => {
+  const loc = post.value?.location
+  if (!loc) return ''
+  if (loc.name) return loc.name
+  const c = loc.geo?.coordinates
+  if (Array.isArray(c) && c.length === 2) {
+    return `${Number(c[1]).toFixed(4)}, ${Number(c[0]).toFixed(4)}`
+
+  }
+  return ''
 })
 
 //后端返回 "2026-11-27 23:38:35"（不带时区，按本地时间解析）
-const formatTime=(val)=>{
-    if(!val)return ''
-    const d=new Date(String(val).replace(' ','T'))
-    if(Number.isNaN(d.getTime()))return String(val)
+const formatTime = (val) => {
+  if (!val) return ''
+  const d = new Date(String(val).replace(' ', 'T'))
+  if (Number.isNaN(d.getTime())) return String(val)
 
-    const diff = Date.now() - d.getTime()
-    const MIN=60*1000
-    const HOUR=60*MIN
-    const DAY=24*HOUR
+  const diff = Date.now() - d.getTime()
+  const MIN = 60 * 1000
+  const HOUR = 60 * MIN
+  const DAY = 24 * HOUR
 
-    if(diff<MIN)return '刚刚'
-    if(diff<HOUR)return `${Math.floor(diff/MIN)}分钟前`
-    if(diff<DAY)return `${Math.floor(diff/HOUR)}小时前`
-    if(diff<DAY*5)return `${Math.floor(diff/DAY)}天前`
-    
+  if (diff < MIN) return '刚刚'
+  if (diff < HOUR) return `${Math.floor(diff / MIN)}分钟前`
+  if (diff < DAY) return `${Math.floor(diff / HOUR)}小时前`
+  if (diff < DAY * 5) return `${Math.floor(diff / DAY)}天前`
 
-    const p=(n)=>String(n).padStart(2,'0')
-    return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
 }
 
 //富文本入库的是HTML，v-html渲染前先做一次安全清洗
-const sanitizeHtml=(html)=>{
-    if(!html)return ''
-    const doc=new DOMParser().parseFromString(`<div>${html}</div>`,'text/html')
-    const root=doc.body.firstElementChild
-    if(!root)return ''
+const sanitizeHtml = (html) => {
+  if (!html) return ''
+  const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html')
+  const root = doc.body.firstElementChild
+  if (!root) return ''
 
-    root.querySelectorAll('script,iframe,object,embed,style,link,meta').forEach((el) => el.remove())
+  root.querySelectorAll('script,iframe,object,embed,style,link,meta').forEach((el) => el.remove())
 
-    root.querySelectorAll('*').forEach((el) => {
+  root.querySelectorAll('*').forEach((el) => {
     Array.from(el.attributes).forEach((attr) => {
-        const name = attr.name.toLowerCase()
-        const value = (attr.value || '').trim().toLowerCase()
-        if (name.startsWith('on')) {
-            el.removeAttribute(attr.name)
-        } else if ((name === 'href' || name === 'src') && value.startsWith('javascript:')) {
-            el.removeAttribute(attr.name)
-        }
-        })
+      const name = attr.name.toLowerCase()
+      const value = (attr.value || '').trim().toLowerCase()
+      if (name.startsWith('on')) {
+        el.removeAttribute(attr.name)
+      } else if ((name === 'href' || name === 'src') && value.startsWith('javascript:')) {
+        el.removeAttribute(attr.name)
+      }
     })
-    
+  })
+
   return root.innerHTML
 
 }
 
-const safeContent=computed(()=>sanitizeHtml(post.value?.content))
+const safeContent = computed(() => sanitizeHtml(post.value?.content))
 
 //1. 加载详情
-const fetchDetail=async()=>{
-    if(!postId.value){
-        failed.value=true
-        errorMsg.value='缺少动态id，地址不正确'
-        return
+const fetchDetail = async () => {
+  if (!postId.value) {
+    failed.value = true
+    errorMsg.value = '缺少动态id，地址不正确'
+    return
+  }
+
+  loading.value = true
+  failed.value = false
+  errorMsg.value = ''
+
+  try {
+    const res = await request.get(`/posts/${postId.value}`)
+    const data = res.data
+
+    if (!data || !data.id) {
+      failed.value = true
+      errorMsg.value = '动态不存在或没有访问权限'
+      return
     }
 
-    loading.value=true
-    failed.value=false
-    errorMsg.value=''
-
-    try{
-        const res=await request.get(`/posts/${postId.value}`)
-        const data=res.data
-
-        if(!data||!data.id){
-            failed.value=true
-            errorMsg.value='动态不存在或没有访问权限'
-            return
-        }
-
-        post.value=data
-        isLiked.value=!!data.isLiked
-        likesNum.value=Number(data.likesNum)||0
-    }catch(e){
-        //没权限/已删除/后端异常
-        console.warn('加载详情失败：',e)
-        failed.value=true
-        errorMsg.value='动态不存在、已被删除或没有访问权限'
-    }
-    finally{
-        loading.value=false
-    }
+    post.value = data
+    isLiked.value = !!data.isLiked
+    likesNum.value = Number(data.likesNum) || 0
+  } catch (e) {
+    //没权限/已删除/后端异常
+    console.warn('加载详情失败：', e)
+    failed.value = true
+    errorMsg.value = '动态不存在、已被删除或没有访问权限'
+  }
+  finally {
+    loading.value = false
+  }
 }
 
 
 //2. 点赞/取消点赞
-const toggleLike=async()=>{
-    if(likeLoading.value||!post.value)return
-    likeLoading.value=true
+const toggleLike = async () => {
+  if (likeLoading.value || !post.value) return
+  likeLoading.value = true
 
-    try{
-        //后端 @RequestBody Integer action：0=点赞  1=取消（必须是裸数字）
-        const action=isLiked.value?1:0
-        const res=await request.post(`/posts/${postId.value}/like`,action)
+  try {
+    //后端 @RequestBody Integer action：0=点赞  1=取消（必须是裸数字）
+    const action = isLiked.value ? 1 : 0
+    const res = await request.post(`/posts/${postId.value}/like`, action)
 
-        if(res.code===1&&res.data){
-            isLiked.value=!!res.data.isLiked
-            likesNum.value=res.data.likesNum??likesNum.value
-        }
-    }catch(e){
-        console.warn('点赞失败：',e)
-        
-    } finally {
-        likeLoading.value=false
+    if (res.code === 1 && res.data) {
+      isLiked.value = !!res.data.isLiked
+      likesNum.value = res.data.likesNum ?? likesNum.value
     }
+  } catch (e) {
+    console.warn('点赞失败：', e)
+
+  } finally {
+    likeLoading.value = false
+  }
 }
 
 //3. 发表评论
-const submitComment=async()=>{
-    const content=commentText.value.trim()
-    if(!content){
-        ElMessage.warning('评论内容不能为空')
-        return
-    }
-    if(content.length>200){
-        ElMessage.warning('评论内容不能超过200字')
-        return
-    }
-    if(commentLoading.value)return
+const submitComment = async () => {
+  const content = commentText.value.trim()
+  if (!content) {
+    ElMessage.warning('评论内容不能为空')
+    return
+  }
+  if (content.length > 200) {
+    ElMessage.warning('评论内容不能超过200字')
+    return
+  }
+  if (commentLoading.value) return
 
-    commentLoading.value=true
-    try{
-        //后端是 @RequestBody String content，body 必须是"裸文本"
-        const res=await request.post(`/posts/${postId.value}/comment`,content)
-        if(res.code===1&&res.data){
-            if(!post.value.comments)post.value.comments=[]
-            post.value.comments.push(res.data)//本地追加，不重复请求
-            commentText.value=''
-            ElMessage.success('评论成功')
-        }
-    }catch(e){
-        console.warn('发表评论失败：',e)
-        
-    } finally {
-        commentLoading.value=false
+  commentLoading.value = true
+  try {
+    const res = await request.post(
+      `/posts/${postId.value}/comment`,
+      content, // 直接传裸字符串，不要包成 { content }
+      {
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        // 关键：让 axios 原样发送字符串，不做 JSON.stringify
+        transformRequest: [(data) => data],
+      }
+    )
+
+    if (res.code === 1 && res.data) {
+      if (!post.value.comments) post.value.comments = []
+      post.value.comments.push(res.data)
+      commentText.value = ''
+      ElMessage.success('评论成功')
+    } else {
+      ElMessage.error(res.msg || '评论失败')
     }
+  } catch (e) {
+    console.warn('发表评论失败：', e)
+    ElMessage.error('评论失败，请稍后重试')
+  } finally {
+    commentLoading.value = false
+  }
 }
 
 //4. 删除评论
 //后端权限：帖子作者或评论作者本人
-const canDeleteComment=(item)=>{
-    return isAuthor.value||item.userId===currentUser.id
+const canDeleteComment = (item) => {
+  return isAuthor.value || item.userId === currentUser.id
 }
 
-const removeComment=async(item)=>{
-    try{
-        await ElMessageBox.confirm('确认删除该评论吗？','提示',{
-            type:'warning',
-            confirmButtonText:'删除',
-            cancelButtonText:'取消'
-        })
-    }catch(e){
-        return
-    }
-    try{
-        await request.delete(`/posts/${postId.value}/comments/${item.id}`)
-        post.value.comments=(post.value.comments||[]).filter((c)=>c.id!==item.id)
-        ElMessage.success('评论已删除')
-    }catch(e){
-        console.warn('删除评论失败：',e)
-        
-    }
+const removeComment = async (item) => {
+  try {
+    await ElMessageBox.confirm('确认删除该评论吗？', '提示', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消'
+    })
+  } catch (e) {
+    return
+  }
+  try {
+    await request.delete(`/posts/${postId.value}/comment/${item.id}`)
+    post.value.comments = (post.value.comments || []).filter((c) => c.id !== item.id)
+    ElMessage.success('评论已删除')
+  } catch (e) {
+    console.warn('删除评论失败：', e)
+
+  }
 }
 
 //5. 删除动态
-const removePost=async()=>{
-    try{
-        await ElMessageBox.confirm('确认删除该动态吗？','提示',{
-            type:'warning',
-            confirmButtonText:'删除',
-            cancelButtonText:'取消'
-        })
-    }catch{
-        return
-    }
-    try{
-        await request.delete(`/posts/delete/${postId.value}`)
-        ElMessage.success('动态已删除')
-        router.replace('/front/square')
-    }catch(e){
-        console.warn('删除动态失败：',e)
-        
-    }
+const removePost = async () => {
+  try {
+    await ElMessageBox.confirm('确认删除该动态吗？', '提示', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消'
+    })
+  } catch {
+    return
+  }
+  try {
+    await request.post(`/posts/delete/${postId.value}`)
+    ElMessage.success('动态已删除')
+    router.replace('/front/square')
+  } catch (e) {
+    console.warn('删除动态失败：', e)
+
+  }
 
 }
 
 //---------导航-------
-const goBack=()=>{
-    if(window.history.length>1){
-        router.back()
-    }else{
-        router.replace('/front/square')
-    }
+const goBack = () => {
+  if (window.history.length > 1) {
+    router.back()
+  } else {
+    router.replace('/front/square')
+  }
 }
 
-const goProfile=()=>{
-    if(post.value?.authorId){
-        router.push(`/front/profile/${post.value.authorId}`)
-    }
+const goProfile = () => {
+  if (post.value?.authorId) {
+    router.push(`/front/profile/${post.value.authorId}`)
+  }
 }
 
 //--------初始化&地址变化--------
 onMounted(fetchDetail)
 //在详情页再点进另一条动态时，地址变了但组件不会重建，要重新请求
 watch(
-    ()=>route.params.postId,
-    (val)=>{
-        if(val&&val!==postId.value){
-            postId.value=val
-            post.value=null
-            commentText.value=''
-            fetchDetail()
-        }
+  () => route.params.postId,
+  (val) => {
+    if (val && val !== postId.value) {
+      postId.value = val
+      post.value = null
+      commentText.value = ''
+      fetchDetail()
     }
+  }
 )
 
 
@@ -333,19 +352,27 @@ watch(
         <div class="post-content" v-html="safeContent"></div>
 
         <!-- 图片 -->
-        <div v-if="images.length" class="post-images" :class="`cols-${imageCols}`">
+        <div v-if="haveImages" class="post-images" :class="`cols-${imageCols}`">
           <el-image v-for="(img, index) in images" :key="img + index" :src="img" fit="cover" class="post-image"
             :preview-src-list="images" :initial-index="index" preview-teleported lazy />
         </div>
 
         <!-- 位置 -->
         <div v-if="locationText" class="post-location">
-          <el-icon><Location /></el-icon>
+          <el-icon>
+            <Location />
+          </el-icon>
           <span>{{ locationText }}</span>
         </div>
 
         <!-- 操作条 -->
         <footer class="post-actions">
+          <div class="action-info">
+            <el-icon>
+              <ChatDotRound />
+            </el-icon>
+            <span>{{ comments.length }}</span>
+          </div>
           <button class="action-btn" :class="{ 'is-liked': isLiked }" :disabled="likeLoading" @click="toggleLike">
             <svg viewBox="0 0 1024 1024" width="18" height="18">
               <path
@@ -355,11 +382,6 @@ watch(
             </svg>
             <span>{{ likesNum }}</span>
           </button>
-
-          <div class="action-info">
-            <el-icon><ChatDotRound /></el-icon>
-            <span>{{ comments.length }} 条评论</span>
-          </div>
         </footer>
       </article>
 
@@ -389,7 +411,8 @@ watch(
               <div class="comment-head">
                 <span class="comment-name">{{ item.nickname || '匿名用户' }}</span>
                 <span class="comment-time">{{ formatTime(item.createdAt) }}</span>
-                <el-button v-if="canDeleteComment(item)" text type="danger" size="small" @click="removeComment(item)">
+                <el-button class="comment-delete-btn" v-if="canDeleteComment(item)" text type="danger" size="small"
+                  @click="removeComment(item)">
                   删除
                 </el-button>
               </div>
@@ -592,6 +615,7 @@ watch(
   margin-top: 22px;
   padding-top: 16px;
   border-top: 1px solid var(--c-border);
+  justify-content: flex-end;
 }
 
 .action-btn {
@@ -727,6 +751,12 @@ watch(
 .comment-time {
   font-size: 12px;
   color: var(--c-text-sub);
+}
+
+.comment-delete-btn {
+  margin-left: auto;
+  flex-shrink: 0;
+  /* 防止按钮被压缩换行 */
 }
 
 .comment-text {
