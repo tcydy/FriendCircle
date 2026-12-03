@@ -17,8 +17,9 @@ import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
 import org.springframework.data.mongodb.core.geo.GeoJsonPoint;
-
 import org.springframework.data.mongodb.core.aggregation.*;
+import org.springframework.data.mongodb.core.aggregation.AggregationOperation;
+import org.springframework.data.mongodb.core.aggregation.AggregationOperationContext;
 
 import com.mongodb.client.result.UpdateResult;
 import com.yong.pojo.Follow;
@@ -26,10 +27,11 @@ import com.yong.pojo.LikeResult;
 import com.yong.pojo.Post;
 import com.yong.pojo.Post.PostComment;
 import com.yong.repository.custom.PostCustomRepository;
+import org.bson.Document;
 
 import lombok.extern.slf4j.Slf4j;
 
-@Slf4j 
+@Slf4j
 @Repository
 public class PostRepositoryImpl implements PostCustomRepository {
 
@@ -63,10 +65,9 @@ public class PostRepositoryImpl implements PostCustomRepository {
                 // 将 LocalDateTime 转为东八区的 Date 对象
                 if (lastCreatedAt != null) {
                         Date dateCursor = Date.from(lastCreatedAt.atZone(ZoneId.of("Asia/Shanghai")).toInstant());
-                        matchCriteria=matchCriteria.and("created_at").lt(dateCursor);
+                        matchCriteria = matchCriteria.and("created_at").lt(dateCursor);
                 }
 
-               
                 // 2. 权限表达式
                 String canViewJson = String.format("""
                                 {$or: [
@@ -151,14 +152,14 @@ public class PostRepositoryImpl implements PostCustomRepository {
                 // 将 LocalDateTime 转为东八区的 Date 对象
                 if (lastCreatedAt != null) {
                         Date dateCursor = Date.from(lastCreatedAt.atZone(ZoneId.of("Asia/Shanghai")).toInstant());
-                        matchCriteria=matchCriteria.and("created_at").lt(dateCursor);
+                        matchCriteria = matchCriteria.and("created_at").lt(dateCursor);
                 }
 
-                // 2. 用 MongoDB 表达式 JSON 构建 is_follow_or_self
+                // 2. 用 MongoDB 表达式构建 is_follow_or_self（$size 加 $ifNull，防止字段缺失报错）
                 String isFollowOrSelfJson = String.format("""
                                 {$or: [
                                     {$eq: ["$author_id", "%s"]},
-                                    {$gt: [{$size: "$follow_record"}, 0]}
+                                    {$gt: [{$size: {$ifNull: ["$follow_record", []]}}, 0]}
                                 ]}
                                 """, currentUserId);
 
@@ -166,23 +167,30 @@ public class PostRepositoryImpl implements PostCustomRepository {
                                 // 阶段1：过滤私密 + 游标（最便宜的过滤先做）
                                 Aggregation.match(matchCriteria),
 
-                                // 阶段2：先按时间倒序，减少后续 lookup 的数据量
+                                // 阶段2：先按时间倒序
                                 Aggregation.sort(Sort.Direction.DESC, "created_at"),
 
-                                // 阶段3：pipeline 形式 lookup，只关联"当前用户关注该作者"的记录
+                                // 阶段3：pipeline 形式 lookup，条件必须包在 $expr 里，否则 $$author_id 会被当成普通字符串
                                 Aggregation.lookup()
                                                 .from("follow")
                                                 .let(VariableOperators.Let.just(
                                                                 VariableOperators.Let.ExpressionVariable
                                                                                 .newVariable("author_id")
                                                                                 .forField("author_id")))
-                                                .pipeline(
-                                                                Aggregation.match(
-                                                                                new Criteria().andOperator(
-                                                                                                Criteria.where("followee_id")
-                                                                                                                .is("$$author_id"),
-                                                                                                Criteria.where("follower_id")
-                                                                                                                .is(currentUserId))))
+                                                .pipeline(new AggregationOperation() {
+                                                        @Override
+                                                        public Document toDocument(
+                                                                        AggregationOperationContext context) {
+                                                                return new Document("$match", new Document("$expr",
+                                                                                new Document("$and", List.of(
+                                                                                                new Document("$eq", List
+                                                                                                                .of("$followee_id",
+                                                                                                                                "$$author_id")),
+                                                                                                new Document("$eq", List
+                                                                                                                .of("$follower_id",
+                                                                                                                                currentUserId))))));
+                                                        }
+                                                })
                                                 .as("follow_record"),
 
                                 // 阶段4：计算 is_follow_or_self = 自己 OR 我关注了作者
@@ -195,7 +203,7 @@ public class PostRepositoryImpl implements PostCustomRepository {
                                 // 阶段5：只保留自己或关注人的帖子
                                 Aggregation.match(Criteria.where("is_follow_or_self").is(true)),
 
-                                // 阶段6：投影，白名单只保留业务字段（🔑 加了 "likes"，修改了 "_id"）
+                                // 阶段6：投影，白名单只保留业务字段
                                 Aggregation.project()
                                                 .andInclude("_id", "author_id", "author_info", "title", "content",
                                                                 "images", "location", "likes_num", "status",
@@ -204,11 +212,13 @@ public class PostRepositoryImpl implements PostCustomRepository {
                                 // 阶段7：游标分页截断（必须在过滤之后）
                                 Aggregation.limit(limit));
 
+                log.info("agg.toString():{}", agg.toString());
+
                 // 8. 执行查询，获取映射后的 Post 列表
                 AggregationResults<Post> result = mongoTemplate.aggregate(agg, "post", Post.class);
                 List<Post> posts = result.getMappedResults();
 
-                // 9. 🔑 遍历判断是否点过赞，并清理点赞 ID 数组
+                // 9. 遍历判断是否点过赞，并清理点赞 ID 数组
                 if (posts != null && !posts.isEmpty()) {
                         for (Post post : posts) {
                                 boolean isLiked = post.getLikes() != null && post.getLikes().contains(currentUserId);
@@ -230,7 +240,7 @@ public class PostRepositoryImpl implements PostCustomRepository {
                 // 将 LocalDateTime 转为东八区的 Date 对象
                 if (lastCreatedAt != null) {
                         Date dateCursor = Date.from(lastCreatedAt.atZone(ZoneId.of("Asia/Shanghai")).toInstant());
-                        matchCriteria=matchCriteria.and("created_at").lt(dateCursor);
+                        matchCriteria = matchCriteria.and("created_at").lt(dateCursor);
                 }
 
                 Query query = new Query(matchCriteria);
@@ -333,7 +343,7 @@ public class PostRepositoryImpl implements PostCustomRepository {
                 // 将 LocalDateTime 转为东八区的 Date 对象
                 if (lastCreatedAt != null) {
                         Date dateCursor = Date.from(lastCreatedAt.atZone(ZoneId.of("Asia/Shanghai")).toInstant());
-                        matchCriteria=matchCriteria.and("created_at").lt(dateCursor);
+                        matchCriteria = matchCriteria.and("created_at").lt(dateCursor);
                 }
 
                 // 2. 用 MongoDB 表达式 JSON 构建 can_view
@@ -476,7 +486,7 @@ public class PostRepositoryImpl implements PostCustomRepository {
                 // 将 LocalDateTime 转为东八区的 Date 对象
                 if (lastCreatedAt != null) {
                         Date dateCursor = Date.from(lastCreatedAt.atZone(ZoneId.of("Asia/Shanghai")).toInstant());
-                        matchCriteria=matchCriteria.and("created_at").lt(dateCursor);
+                        matchCriteria = matchCriteria.and("created_at").lt(dateCursor);
                 }
 
                 // 2. 可见性：自己看自己 → 不过滤；看别人 → 公开 + (粉丝可见)
@@ -488,9 +498,9 @@ public class PostRepositoryImpl implements PostCustomRepository {
                                         Follow.class);
 
                         if (followed) {
-                                matchCriteria.and("status").in(0, 2); // 公布 + 仅粉丝可见
+                                matchCriteria = matchCriteria.and("status").in(0, 2); // 公布 + 仅粉丝可见
                         } else {
-                                matchCriteria.and("status").is(0); // 只剩公布，私密和仅粉丝可见都被过滤
+                                matchCriteria = matchCriteria.and("status").is(0); // 只剩公布，私密和仅粉丝可见都被过滤
                         }
                 }
 

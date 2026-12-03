@@ -8,6 +8,7 @@ import request from "@/utils/request.js";
 
 import '@wangeditor/editor/dist/css/style.css'
 import { Editor, Toolbar } from "@wangeditor/editor-for-vue";
+import router from "@/router";
 
 //定义富文本数据
 const htmlContent = ref('')
@@ -44,7 +45,7 @@ const save = () => {
             location.value.postId = res.data;
             // 先执行定位，定位接口完成后再跳转
             getBrowserLocation(() => {
-                //window.location.href = '/front/square'
+                router.push(`/front/post/${res.data}`)
             });
         } else {
             ElMessage.error("保存失败");
@@ -162,8 +163,8 @@ function getBrowserLocation(callback) {
                 <el-form-item label="可见范围" required>
                     <el-radio-group v-model="form.status" class="custom-radio-group">
                         <el-radio value="0" border>全部可见</el-radio>
-                        <el-radio value="1" border>仅被关注可见</el-radio>
-                        <el-radio value="2" border>仅自己可见</el-radio>
+                        <el-radio value="2" border>仅被关注可见</el-radio>
+                        <el-radio value="1" border>仅自己可见</el-radio>
                     </el-radio-group>
                 </el-form-item>
 
